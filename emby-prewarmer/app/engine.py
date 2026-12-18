@@ -278,6 +278,11 @@ class Engine:
                     f"待预热 {summary['pending']} 个{changed_note} / "
                     f"失败队列 {self.store.failure_count()} 个"
                 )
+                if summary.get("cached"):
+                    self.bus.info(
+                        f"已预热缓存命中 {summary['cached']} 个：链接未变化，跳过重复预热"
+                        "（可在「预热设置」里关闭或清除缓存）"
+                    )
                 if summary.get("unreadable"):
                     self.bus.warn(
                         f"有 {summary['unreadable']} 个 STRM 无法读取本地文件，"
@@ -428,11 +433,13 @@ class Engine:
         only_strm = bool(cfg["scan"]["only_strm"])
         mappings = cfg["scan"]["path_mappings"]
         failures = set(self.store.pending_failure_ids(include_dead=True))
+        cache_on = bool(cfg["prewarm"].get("cache_enabled", True))
 
         targets: list[Target] = []
         complete_targets: list[Target] = []
-        total = complete = pending = unreadable = changed = migrated = 0
+        total = complete = pending = unreadable = changed = migrated = cached = 0
         seen = 0
+        seen_ids: set[str] = set()
 
         if since_ts is not None:
             source = client.iter_items_since(since_ts, cfg["scan"]["include_types"])
@@ -452,6 +459,7 @@ class Engine:
                 continue
 
             seen += 1
+            seen_ids.add(item_id)
             if seen % 500 == 0:
                 self._set(phase="扫描媒体库")
 
@@ -463,8 +471,22 @@ class Engine:
             reason = ""
 
             if not done:
-                pending += 1
-                reason = "incomplete"
+                # Emby 有些版本/剧集库不会把 STRM 的 MediaInfo 写回媒体库，
+                # 于是每轮扫描都判「待预热」反复探测。命中已预热缓存、
+                # 且链接语义指纹与路径都未变时视为已处理，跳过重复预热。
+                rec = self.store.get_prewarmed(item_id) if cache_on else None
+                cache_hit = bool(
+                    fp is not None
+                    and rec
+                    and rec.get("sha256") == fp.get("sha256")
+                    and rec.get("path") == path
+                )
+                if cache_hit:
+                    cached += 1
+                    complete += 1
+                else:
+                    pending += 1
+                    reason = "incomplete"
             else:
                 complete += 1
                 if item_id in failures:
@@ -506,6 +528,10 @@ class Engine:
                     )
                 )
 
+        # 只在全库扫描时按本次见过的条目裁剪缓存，增量/新片监听不裁剪
+        if since_ts is None:
+            self.store.prune_prewarmed(seen_ids)
+
         return targets, complete_targets, {
             "total": total,
             "complete": complete,
@@ -513,6 +539,7 @@ class Engine:
             "unreadable": unreadable,
             "changed": changed,
             "migrated": migrated,
+            "cached": cached,
         }
 
     # ------------------------------------------------------------ 执行预热
@@ -573,6 +600,10 @@ class Engine:
                         self.store.record_success(target.item_id)
                         if target.fingerprint:
                             self.store.set_fingerprint(target.item_id, target.path, target.fingerprint)
+                            if cfg["prewarm"].get("cache_enabled", True):
+                                self.store.mark_prewarmed(
+                                    target.item_id, target.path, target.fingerprint, target.display
+                                )
                         self._bump("success")
                         self._set(failed=len(self._failed_ids))
                         self.bus.ok(

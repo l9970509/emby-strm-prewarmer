@@ -165,7 +165,12 @@
             <label class="field"><span>重试间隔（秒）</span><input type="number" id="cfgRetryDelay" min="0"></label>
             <label class="field"><span>单次上限（0=不限）</span><input type="number" id="cfgMaxItems" min="0"></label>
             <label class="field switch-field"><span>预热后校验</span><label class="switch"><input type="checkbox" id="cfgVerify"><i></i></label></label>
+            <label class="field switch-field"><span>启用已预热缓存</span><label class="switch"><input type="checkbox" id="cfgCacheEnabled"><i></i></label></label>
           </div>
+          <em class="note">
+            成功预热过的条目会记下链接指纹；Emby 未把媒体信息写回数据库时，指纹未变的条目不再重复探测。
+            STRM 换源会自动失效并重新预热。缓存可在下方「清除已预热缓存」重置。
+          </em>
         </div>
 
         <div class="group">
@@ -233,6 +238,7 @@
 
         <div class="group settings-actions">
           <button class="btn primary js-save-settings" type="button">保存预热设置</button>
+          <button class="btn ghost" type="button" id="btnClearPrewarmCache">清除已预热缓存</button>
         </div>
 
       </div>

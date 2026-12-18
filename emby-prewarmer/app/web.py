@@ -329,6 +329,11 @@ class Handler(BaseHTTPRequestHandler):
             )
         elif path == "/api/stop":
             self._json({"ok": self.ctx.engine.stop()})
+        elif path == "/api/prewarm/cache/clear":
+            removed = self.ctx.store.clear_prewarmed()
+            self.ctx.store.save()
+            self.ctx.bus.info(f"已清除已预热缓存（{removed} 条），下轮将重新检查这些条目")
+            self._json({"ok": True, "cleared": removed})
         elif path == "/api/failures/action":
             action = str(body.get("action") or "")
             ids = [str(i) for i in (body.get("ids") or [])]
@@ -369,6 +374,7 @@ class Handler(BaseHTTPRequestHandler):
             status.update(self.ctx.scheduler.info())
             status["summary"] = self.ctx.store.summary()
             status["failures"] = self.ctx.store.failure_count()
+            status["cache_count"] = self.ctx.store.prewarmed_count()
             # 面板默认只展示最近 5 条，其余按需拉取 /api/history
             history = self.ctx.store.history()
             status["history"] = history[:12]

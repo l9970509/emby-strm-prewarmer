@@ -242,6 +242,7 @@ class Store:
         self.data: dict[str, Any] = {
             "failures": {},      # item_id -> 失败记录
             "fingerprints": {},  # item_id -> {path, sha256, size}
+            "prewarmed": {},     # item_id -> {path, sha256, ts, name} 已成功预热缓存
             "history": [],       # 最近运行记录
             "summary": {},       # 上次扫描统计
             "meta": {},          # 调度相关（上次定时执行时间等）
@@ -380,6 +381,41 @@ class Store:
                 "v": FP_VERSION,
                 **fingerprint,
             }
+
+    # ------------------------------------------------------- 已预热缓存
+    def get_prewarmed(self, item_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            return self.data["prewarmed"].get(item_id)
+
+    def mark_prewarmed(
+        self, item_id: str, path: str, fingerprint: dict[str, Any], name: str = ""
+    ) -> None:
+        """记录一次成功预热，缓存当时的链接语义指纹；换源后指纹不匹配自动失效。"""
+        with self._lock:
+            self.data["prewarmed"][item_id] = {
+                "path": path,
+                "sha256": fingerprint.get("sha256"),
+                "ts": time.time(),
+                "name": name,
+            }
+
+    def prewarmed_count(self) -> int:
+        with self._lock:
+            return len(self.data["prewarmed"])
+
+    def clear_prewarmed(self) -> int:
+        with self._lock:
+            count = len(self.data["prewarmed"])
+            self.data["prewarmed"] = {}
+            return count
+
+    def prune_prewarmed(self, valid_ids: set[str]) -> int:
+        """全库扫描后剔除已不在媒体库里的缓存条目，避免无限累积。"""
+        with self._lock:
+            stale = [k for k in self.data["prewarmed"] if k not in valid_ids]
+            for key in stale:
+                self.data["prewarmed"].pop(key, None)
+            return len(stale)
 
     # -------------------------------------------------------------- 历史
     def add_history(self, entry: dict[str, Any]) -> None:

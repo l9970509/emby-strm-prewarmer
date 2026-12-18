@@ -73,6 +73,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_retries": 2,
         "max_items_per_run": 0,
         "verify": True,
+        # 已预热缓存：Emby 某些版本/剧集库不把 STRM 的 MediaInfo 持久化，
+        # 成功预热过的条目记下链接语义指纹，指纹未变就不再重复探测。
+        "cache_enabled": True,
     },
     "schedule": {
         "enabled": False,

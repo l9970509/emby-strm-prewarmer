@@ -26,6 +26,7 @@
 | 备份同步 | 同步到备份目录 B，B 已存在跳过、不存在复制；手动/预热后/定时触发；支持按目录排除（同步设置里填排除路径，或在 STRM 任务里勾选「此任务不同步」） |
 | Web 面板 | 四页面（预热 / STRM 生成 / 备份同步 / 任务记录）、日志窗口固定显示最新 20 条、完整日志按天归档可点开查看、失败队列、在线改配置 |
 | 消息通知 | PushPlus（微信）与通用 Webhook，附发送测试按钮 |
+| 已预热缓存 | 成功预热的条目按链接指纹记账，Emby 未写回 MediaInfo 时也不再每轮重复探测；换源自动失效，可在「预热设置」里开关或清除 |
 
 ## 仓库结构
 
@@ -40,19 +41,19 @@
 ├── tools/
 │   ├── build_fpk.py         # 纯 Python 打包脚本（无需 fnpack）
 │   └── make_icons.py        # 图标生成
-└── embyprewarm-1.9.13.fpk    # 当前版本安装包
+└── embyprewarm-1.9.14.fpk    # 当前版本安装包
 ```
 
 ## 快速开始
 
-> **下载最新安装包**：[Releases · v1.9.13](https://github.com/l9970509/emby-strm-prewarmer/releases/latest)
+> **下载最新安装包**：[Releases · v1.9.14](https://github.com/l9970509/emby-strm-prewarmer/releases/latest)
 
 ### 飞牛 OS（推荐）
 
-应用中心「手动安装」选择 `embyprewarm-1.9.13.fpk`，或在 SSH 中：
+应用中心「手动安装」选择 `embyprewarm-1.9.14.fpk`，或在 SSH 中：
 
 ```bash
-sudo appcenter-cli install-fpk embyprewarm-1.9.13.fpk
+sudo appcenter-cli install-fpk embyprewarm-1.9.14.fpk
 ```
 
 装完点桌面图标即可在飞牛 Web 桌面内打开面板（路径 `/app/embyprewarm`）。
@@ -162,6 +163,10 @@ sudo bash install.sh              # 默认 /opt/emby-prewarmer，端口 8787
 - **待预热**：Emby 里还没有完整 MediaInfo 的条目，必须探测
 - **内容有更新**：已完整，但 strm 指向的地址变了（换源/换前缀），需要重新探测
 - **本次预热数量 = 待预热 + 内容有更新**；两项都是 0 时日志会直接说「已是最新状态」
+- **已预热缓存**：Emby 有些版本/剧集库不把 STRM 的 MediaInfo 写回媒体库，会让同一批影片每轮定时都
+  被判「待预热」反复探测。成功预热过的条目会记下链接语义指纹，指纹与路径未变时视为已处理
+  （计入「已完整」），扫描完成后会另打一行「已预热缓存命中 N 个」。换源或路径变化自动失效并
+  重新预热；可在「预热设置」里关闭缓存，或用「清除已预热缓存」做一次全量重查。
 - 指纹按**链接语义**计算：BOM、Windows 换行、`%E7`/`%e7`、`%20` 与 `+`、中文是否编码都视为
   同一个链接，增量生成顺手规范化格式不会引来整库重新预热
 

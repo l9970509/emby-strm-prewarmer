@@ -1490,6 +1490,7 @@ function fillConfig(cfg) {
   $('#cfgRetryDelay').value = cfg.prewarm.retry_delay_seconds;
   $('#cfgMaxItems').value = cfg.prewarm.max_items_per_run;
   $('#cfgVerify').checked = !!cfg.prewarm.verify;
+  $('#cfgCacheEnabled').checked = cfg.prewarm.cache_enabled !== false;
   $('#cfgExportEnabled').checked = !!(cfg.export && cfg.export.enabled);
   $('#cfgExportOverwrite').checked = !!(cfg.export && cfg.export.overwrite);
   $('#cfgSchedEnabled').checked = !!cfg.schedule.enabled;
@@ -1634,6 +1635,7 @@ function collectConfig() {
       max_retries: Number($('#cfgRetries').value) || 0,
       max_items_per_run: Number($('#cfgMaxItems').value) || 0,
       verify: $('#cfgVerify').checked,
+      cache_enabled: $('#cfgCacheEnabled').checked,
     },
     export: {
       enabled: $('#cfgExportEnabled').checked,
@@ -1732,6 +1734,15 @@ async function saveSettings() {
 $('#btnSaveSettings').addEventListener('click', saveSettings);
 document.querySelectorAll('.js-save-settings').forEach((btn) => {
   btn.addEventListener('click', saveSettings);
+});
+
+$('#btnClearPrewarmCache').addEventListener('click', async () => {
+  if (!confirm('清除后，下一轮定时预热会重新检查这些条目（已预热过的也可能再跑一次）。确定清除已预热缓存？')) return;
+  try {
+    const res = await api('/api/prewarm/cache/clear', 'POST', {});
+    toast(`已清除 ${res.cleared} 条已预热缓存`);
+    refresh();
+  } catch (e) { toast(e.message, true); }
 });
 
 $('#btnTest').addEventListener('click', async () => {
